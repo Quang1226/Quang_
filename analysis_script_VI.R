@@ -165,6 +165,8 @@ ggplot(analysis_data, aes(x = ExtraTime, fill = Result)) +
   ) +
   theme_minimal()
 
+# thay doi cho nhanh sub
+
 # Trực quan hóa Yếu tố 2: Giai đoạn thi đấu (Stage) ảnh hưởng tới Kết quả (Result)
 ggplot(analysis_data, aes(x = Stage, fill = Result)) +
   geom_bar(position = "fill") +
