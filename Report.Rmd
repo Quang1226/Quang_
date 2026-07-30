@@ -1,0 +1,226 @@
+---
+title: "Individual Report"
+author: "Nguyễn Minh Nguyệt - 22218252"
+date: "`r Sys.Date()`"
+output:
+  word_document: default
+  pdf_document: default
+---
+
+Data Preparation:
+```{r}
+# Read data
+library(tidyverse)
+library(scales)
+matches_raw <- read_csv("Matches.csv")
+stadiums <- read_csv("Stadiums.csv")
+teams <- read_csv("Teams.csv")
+tournaments <- read_csv("Tournaments.csv")
+
+# Merge dataset
+matches_joined <- matches_raw %>%
+  left_join(stadiums, by = "StadiumID") %>%
+  left_join(tournaments, by = "TournamentID")
+
+# test
+glimpse(matches_joined)
+```
+
+Question 1:
+Data Cleaning and Formatting
+```{r}
+matches_clean <- matches_joined %>%
+  # Replace "?" with NA in all character columns
+  mutate(across(where(is.character), ~ na_if(.x, "?"))) %>%
+  # Convert specific columns to factors
+  mutate(
+    Result = as.factor(Result),
+    Stage = as.factor(Stage),
+    Country = as.factor(Country),
+    ExtraTime = as.factor(ExtraTime)
+  ) %>%
+  # Convert penalties to numeric and replace NAs with 0
+  mutate(
+    HomePenalty = as.numeric(HomePenalty),
+    AwayPenalty = as.numeric(AwayPenalty),
+    HomePenalty = replace_na(HomePenalty, 0),
+    AwayPenalty = replace_na(AwayPenalty, 0)
+  )
+# Test
+summary(matches_clean %>% select(Result, Stage, Country, ExtraTime, HomePenalty))
+```
+
+Rationale of algorithm choices:
+To replace missing values and convert data types, functions like na_if, as.factor, and replace_na were utilized for their efficiency. To illustrate the distribution of home penalty goals, a bar chart geom_bar was used. This chart is particularly suitable because the number of goals is a discrete numeric variable. Through the bar chart, readers can clearly observe the frequency of each goal level and the overall trend of the data.
+
+```{r}
+# Visualization for Q1
+penalty_matches <- matches_clean %>%
+  # Filter matches decided by penalty
+  filter(PenaltyShootout == "TRUE" | PenaltyShootout == TRUE)
+
+ggplot(penalty_matches, aes(x = as.factor(HomePenalty))) +
+  geom_bar(fill = "steelblue", color = "black") +
+  labs(
+    title = "Distribution of Home Team Penalty Goals",
+    x = "Number of Penalty Goals (Home Team)",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+```
+
+Overall, the chart shows that the most common number of home penalty goals is 3, reflecting a relatively high penalty conversion rate. The majority of goals range from 3 to 4. The number of matches where the home team scored fewer than 2 goals or more than 5 goals is very low. This indicates that penalty shootouts are usually quite balanced, rarely showing a large score difference or requiring multiple extra rounds.
+
+Question 2:
+
+Rationale of algorithm choices:
+To visualize the distribution across stages and tournaments, facet_wrap() was used to effectively separate the histograms, ensuring readability. For the away team score grouping, case_when() was chosen as it provides a clean, vectorized approach to categorize continuous numeric scores into distinct factors (0-1, 2-3, 4+ goals).
+
+
+Histogram 1: Home Team Goal Distribution Chart by Stage
+```{r}
+# Histogram 1: By Stage
+ggplot(matches_clean, aes(x = HomeTeamScore)) +
+  geom_histogram(binwidth = 1, fill = "darkgreen", color = "black") +
+  facet_wrap(~Stage, scales = "free_y") +
+  labs(title = "Home Team Score Distribution by Stage", x = "Home Team Score", y = "Count") +
+  theme_minimal()
+```
+
+The first histogram shows how home team scores vary across different tournament stages. Overall, most stages show a right-skewed pattern, meaning that low-scoring matches are much more common.
+In the group stage, the scores spread out the most. While scoring 1 goal is the most frequent result, there are matches where home teams score up to 7-10 goals. This wide range reflects the skill gap between teams and the more attacking playstyles in the early parts of the tournament.
+On the other hand, in rounds like the 'quarter-finals', 'semi-finals', and 'final', the scores become much tighter. Most home teams only score between 0 and 2 goals, and high-scoring games almost disappear. This happens because teams play much more carefully and defensively in these crucial matches, and the remaining teams are usually more equally matched.
+
+Histogram 2: Home Team Goal Distribution Chart by Tournament Name
+```{r}
+# Histogram 2: By Tournament Name
+ggplot(matches_clean, aes(x = HomeTeamScore)) +
+  geom_histogram(binwidth = 1, fill = "purple", color = "black") +
+  facet_wrap(~TournamentName, scales = "free_y") +
+  labs(title = "Home Team Score Distribution by Tournament", x = "Home Team Score", y = "Count") +
+  theme_minimal()
+```
+
+The second histogram displays how home team scores have changed across different World Cup tournaments over the years.
+In older tournaments (such as 1954 or 1958), the charts are wider. Home teams frequently scored between 3 and 6 goals. This shows that football in the past was more open, with a strong focus on attacking.
+However, in modern tournaments (especially from 1990 to 2022), the scores are much lower. The tallest bars are almost always at 1 or 2 goals, meaning these are the most common results. Matches with more than 3 goals have become very rare.
+This clear shift over time highlights how modern football has become more defensive and tactical. Today, teams focus much more on organizing a solid defense rather than just scoring many goals.
+
+Histogram 3: Home Team Score Distribution by Away Team Score Group
+```{r}
+# Grouping AwayTeamScore
+matches_grouped <- matches_clean %>%
+  mutate(AwayScoreGroup = case_when(
+    AwayTeamScore <= 1 ~ "0-1 goals",
+    AwayTeamScore >= 2 & AwayTeamScore <= 3 ~ "2-3 goals",
+    AwayTeamScore >= 4 ~ "4 or more goals",
+    TRUE ~ "Unknown"
+  )) %>%
+  # Lock the logical order of factors for plotting
+  mutate(AwayScoreGroup = factor(AwayScoreGroup, levels = c("0-1 goals", "2-3 goals", "4 or more goals")))
+
+# Test if the grouping logic worked correctly before plotting
+table(matches_grouped$AwayScoreGroup)
+
+
+# Histogram 3: By AwayTeamScore Group
+ggplot(matches_grouped, aes(x = HomeTeamScore)) +
+  geom_histogram(binwidth = 1, fill = "coral", color = "black") +
+  facet_wrap(~AwayScoreGroup) +
+  labs(title = "Home Team Score Distribution by Away Team Score Group", x = "Home Team Score", y = "Count") +
+  theme_minimal()
+```
+
+The final histogram explores how the home team's scoring changes depending on how many goals the away team scores.
+In matches where the away team scores very few goals ('0-1 goals' group), the home team typically scores 1 or 2 goals. This is the most common match scenario, showing a standard game where the home team can easily attack and score.
+When the away team plays more aggressively and scores '2-3 goals', the home team's chart becomes flatter. The chances of the home team scoring 0, 1, or 2 goals are almost equal. This indicates an open and highly competitive match where both sides are attacking and trading goals.
+Finally, in the '4 or more goals' group, there are very few matches overall. When the away team completely dominates and scores 4+ goals, the home team usually struggles to fight back. In these situations, the home team mostly scores just 0 or 1 goal, reflecting a very one-sided game with a big gap in team performance.
+
+Question 3:
+
+Rationale of algorithm choices:
+The count() function was used to simultaneously group and tally the penalty shootout appearances. Crucially, left_join() was implemented to map the numeric TeamID to their corresponding TeamName and TeamCode from the teams dataset, fulfilling the output requirements.
+
+
+```{r}
+# QUESTION 3
+# Top 5 Home Teams
+top_home_penalties <- penalty_matches %>%
+  count(HomeTeamID, name = "NumberOfMatches") %>%
+  arrange(desc(NumberOfMatches)) %>%
+  slice_head(n = 5) %>%
+  left_join(teams, by = c("HomeTeamID" = "TeamID")) %>%
+  select(TeamName, TeamCode, NumberOfMatches)
+
+# Top 5 Away Teams
+top_away_penalties <- penalty_matches %>%
+  count(AwayTeamID, name = "NumberOfMatches") %>%
+  arrange(desc(NumberOfMatches)) %>%
+  slice_head(n = 5) %>%
+  left_join(teams, by = c("AwayTeamID" = "TeamID")) %>%
+  select(TeamName, TeamCode, NumberOfMatches)
+
+# Print tables
+print("--- Top 5 Home Teams ---")
+print(top_home_penalties)
+print("--- Top 5 Away Teams ---")
+print(top_away_penalties)
+```
+
+The statistics present the top 5 teams most frequently participating in penalty shootouts, categorized by whether they are the home or away team. The most notable finding is that Argentina is the only team to appear in both top 5 lists. They have participated in 4 penalty shootouts as the home team and 3 as the away team. This demonstrates Argentina's significant experience in penalty shootouts throughout the tournament's history. 
+France leads the away team category by a considerable margin, having participated in 5 penalty shootouts as the away team. 
+Overall, both lists are heavily dominated by traditional football powerhouses (such as Brazil, Spain, France, England, and Italy). This is reasonable, as these top teams often advance deep into the knockout rounds, where matches are highly competitive, evenly matched, and often require penalty shootouts to decide the winner.
+
+Question 4:
+
+Rationale of algorithm choices:
+To analyze factors influencing match outcomes, rows with NA in the Result column were filtered out to prevent skewed visualizations. A 100% stacked bar chart position = "fill" was selected for both factors. This specific chart type is highly appropriate because it normalizes the total count, allowing for a clear comparison of the relative proportions of wins, losses, and draws across different categories, regardless of the varying number of matches in each group.
+
+
+```{r}
+# Filter out matches where Result is NA for accurate modeling/visualization
+analysis_data <- matches_clean %>%
+  filter(!is.na(Result))
+
+# Verify that NAs are removed and the structure is ready for plotting
+str(analysis_data %>% select(ExtraTime, Stage, Result))
+```
+
+Visualizing Factor 1: Extra Time vs Result
+```{r}
+# Visualizing Factor 1: Extra Time vs Result
+ggplot(analysis_data, aes(x = ExtraTime, fill = Result)) +
+  geom_bar(position = "fill") +
+  scale_y_continuous(labels = percent_format()) +
+  labs(
+    title = "Match Outcome Proportion by Extra Time",
+    x = "Did the match go to Extra Time?",
+    y = "Proportion of Match Outcomes"
+  ) +
+  theme_minimal()
+```
+
+The stacked bar chart illustrates how playing Extra Time (1) compared to regular time (0) influences the proportion of match outcomes.
+-Consistent Home Advantage: Regardless of whether the match goes to extra time, the 'home team win' proportion (the blue bar) remains the most dominant outcome, staying relatively stable at over 50%. This indicates that the home-field advantage persists even when the game is extended.
+-Decrease in Draws: The most noticeable trend is the significant drop in the proportion of 'draws' (the green bar) when matches go to Extra Time. This is logical, as the primary purpose of extra time in knockout stages is to break a tie and force a decisive winner.
+-Increase in Away Team Wins: Interestingly, the proportion of 'away team wins' (the red bar) noticeably increases in matches that go to Extra Time compared to normal time. This suggests that away teams might perform slightly better or have a physical/psychological edge when a match is dragged into extra time.
+
+Visualizing Factor 2: Stage vs Result
+```{r}
+# Visualizing Factor 2: Stage vs Result
+ggplot(analysis_data, aes(x = Stage, fill = Result)) +
+  geom_bar(position = "fill") +
+  scale_y_continuous(labels = percent_format()) +
+  coord_flip() + # Flip x and y axis for better readability of Stage names
+  labs(
+    title = "Match Outcome Proportion by Competition Stage",
+    x = "Competition Stage",
+    y = "Proportion of Match Outcomes"
+  ) +
+  theme_minimal()
+```
+
+This stacked bar chart shows how the proportion of match outcomes changes depending on the tournament stage.
+1. Draws are Common in Group Stages: The 'group stage' and 'second group stage' have the thickest green bars, showing the highest proportion of draws. This is logical because teams earn points for a draw in these rounds, so matches can end without needing a final winner.
+2. Disappearance of Draws in Decisive Rounds: In crucial knockout rounds like the 'final', 'semi-finals', and 'third-place match', the green bar completely disappears (0%). These are must-win matches that require a clear victor, meaning any ties are eventually resolved through extra time or penalty shootouts.
+3. Strong Home Advantage Overall: Across almost all stages, the 'home team win' (the blue bar) takes up the largest percentage. Even in high-pressure rounds like the round of 16 or the final, the home team still wins the majority of the time, proving that the home-field advantage is a very consistent factor throughout the entire tournament.
